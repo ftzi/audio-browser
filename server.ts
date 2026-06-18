@@ -107,6 +107,7 @@ function getFiles(query?: string): AudioFile[] {
   if (now - cacheTime > CACHE_TTL || cachedFiles.length === 0) {
     console.log("Scanning directory:", SOUNDS_DIR);
     cachedFiles = scanDir(SOUNDS_DIR);
+    cachedFiles.sort((a, b) => a.relativePath.localeCompare(b.relativePath));
     cacheTime = now;
     console.log(`Found ${cachedFiles.length} .ogg files`);
   }

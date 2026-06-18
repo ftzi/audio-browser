@@ -5,6 +5,7 @@ function f(name: string, relativePath: string, extras?: string[]) {
   return {
     name,
     relativePath,
+    playbackPath: relativePath,
     size: 100,
     modified: "",
     extensions: extras ?? ["ogg"],
@@ -175,6 +176,7 @@ describe("dedup", () => {
     expect(result).toHaveLength(1)
     expect(result[0].name).toBe("sound.wav")
     expect(result[0].relativePath).toBe("Bundle/Cat/sound.wav")
+    expect(result[0].playbackPath).toBe("Bundle/Cat/wav/sound.wav")
     expect(result[0].extensions.sort()).toEqual(["ogg", "wav"])
   })
 
@@ -317,6 +319,7 @@ describe("dedup", () => {
     const result = dedup(files)
     expect(result).toHaveLength(1)
     expect(result[0].relativePath).toBe("Bundle/Cat/a.wav")
+    expect(result[0].playbackPath).toBe("Bundle/Cat/wav/a.wav")
     expect(result[0].extensions.sort()).toEqual(["ogg", "wav"])
   })
 
@@ -331,6 +334,7 @@ describe("dedup", () => {
     ]
     const result = dedup(files)
     expect(result[0].relativePath).toBe("A/B/x.ogg")
+    expect(result[0].playbackPath).toBe("A/B/ogg/wav/ogg/x.ogg")
   })
 })
 
@@ -349,6 +353,7 @@ describe("compact", () => {
               {
                 name: "a.ogg",
                 relativePath: "SFXs/ogg/a.ogg",
+                playbackPath: "SFXs/ogg/a.ogg",
                 size: 100,
                 modified: "",
                 extensions: ["ogg"],
@@ -363,6 +368,7 @@ describe("compact", () => {
               {
                 name: "a.wav",
                 relativePath: "SFXs/wav/a.wav",
+                playbackPath: "SFXs/wav/a.wav",
                 size: 200,
                 modified: "",
                 extensions: ["wav"],

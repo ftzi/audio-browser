@@ -11,6 +11,7 @@ import {
   SkipForward,
   Star,
   ChevronsDownUp,
+  ListEnd,
 } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
@@ -38,6 +39,7 @@ interface AudioFile {
 interface DedupedFile {
   name: string
   relativePath: string
+  playbackPath: string
   size: number
   modified: string
   extensions: string[]
@@ -89,6 +91,7 @@ export function dedup(files: AudioFile[]): DedupedFile[] {
     return {
       name: primary.name,
       relativePath: cleanPath,
+      playbackPath: primary.relativePath,
       size: primary.size,
       modified: primary.modified,
       extensions: group
@@ -194,6 +197,7 @@ export default function App() {
   const [error, setError] = useState<string | null>(null)
 
   const [currentFile, setCurrentFile] = useState<DedupedFile | null>(null)
+  const [autoNext, setAutoNext] = useState(false)
 
   const [sidebarWidth, setSidebarWidth] = useState(208)
   const sidebarRef = useRef<HTMLDivElement>(null)
@@ -317,7 +321,7 @@ export default function App() {
     const audio = audioRef.current
     if (audio) {
       audio.currentTime = 0
-      audio.src = `${API}/audio/${encodeURI(file.relativePath)}`
+      audio.src = `${API}/audio/${encodeURI(file.playbackPath)}`
       audio.play().catch(() => {})
     }
   }
@@ -331,12 +335,12 @@ export default function App() {
 
   function goPrev() {
     const idx = getPlayerIndex()
-    if (idx > 0) setCurrentFile(displayedFiles[idx - 1])
+    if (idx > 0) selectFile(displayedFiles[idx - 1])
   }
 
   function goNext() {
     const idx = getPlayerIndex()
-    if (idx < displayedFiles.length - 1) setCurrentFile(displayedFiles[idx + 1])
+    if (idx < displayedFiles.length - 1) selectFile(displayedFiles[idx + 1])
   }
 
   const isCurrentFile = (f: DedupedFile) =>
@@ -648,6 +652,8 @@ export default function App() {
           currentFile={currentFile}
           displayedFiles={displayedFiles}
           audioRef={audioRef}
+          autoNext={autoNext}
+          onAutoNextChange={() => setAutoNext((v) => !v)}
           onPrev={goPrev}
           onNext={goNext}
           onToggleStar={() => {
@@ -685,6 +691,8 @@ function PlayerBar({
   currentFile,
   displayedFiles,
   audioRef: propsAudioRef,
+  autoNext,
+  onAutoNextChange,
   onPrev,
   onNext,
   onToggleStar,
@@ -692,6 +700,8 @@ function PlayerBar({
   currentFile: DedupedFile | null
   displayedFiles: DedupedFile[]
   audioRef: React.RefObject<HTMLAudioElement | null>
+  autoNext: boolean
+  onAutoNextChange: () => void
   onPrev: () => void
   onNext: () => void
   onToggleStar: () => void
@@ -700,6 +710,10 @@ function PlayerBar({
   const [currentTime, setCurrentTime] = useState(0)
   const [duration, setDuration] = useState(0)
   const isSeeking = useRef(false)
+  const onNextRef = useRef(onNext)
+  onNextRef.current = onNext
+  const autoNextRef = useRef(autoNext)
+  autoNextRef.current = autoNext
 
   function togglePlay() {
     const audio = propsAudioRef.current
@@ -729,9 +743,13 @@ function PlayerBar({
     const audio = propsAudioRef.current
     if (!audio || !currentFile) return
 
-    function onTimeUpdate(this: HTMLAudioElement) {
-      if (!isSeeking.current) setCurrentTime(this.currentTime)
+    let rafId: number
+    function tick() {
+      if (!isSeeking.current) setCurrentTime(audio!.currentTime)
+      rafId = requestAnimationFrame(tick)
     }
+    rafId = requestAnimationFrame(tick)
+
     function onLoadedMeta(this: HTMLAudioElement) {
       if (isFinite(this.duration)) {
         setDuration(this.duration)
@@ -756,12 +774,12 @@ function PlayerBar({
     function onEnded() {
       setPlaying(false)
       setCurrentTime(0)
+      if (autoNextRef.current) onNextRef.current()
     }
     function onError() {
       setPlaying(false)
     }
 
-    audio.addEventListener("timeupdate", onTimeUpdate)
     audio.addEventListener("loadedmetadata", onLoadedMeta)
     audio.addEventListener("play", onPlay)
     audio.addEventListener("pause", onPause)
@@ -772,7 +790,7 @@ function PlayerBar({
     setCurrentTime(audio.currentTime)
 
     return () => {
-      audio.removeEventListener("timeupdate", onTimeUpdate)
+      cancelAnimationFrame(rafId)
       audio.removeEventListener("loadedmetadata", onLoadedMeta)
       audio.removeEventListener("play", onPlay)
       audio.removeEventListener("pause", onPause)
@@ -824,20 +842,51 @@ function PlayerBar({
         <span className="min-w-0 flex-1 truncate font-mono text-xs text-foreground">
           {currentFile ? currentFile.name : "—"}
         </span>
-        <button
-          onClick={onToggleStar}
-          className="shrink-0"
-          disabled={!currentFile}
-        >
-          <Star
-            className={cn(
-              "size-3",
-              currentFile?.starred
-                ? "fill-amber-400 text-amber-400"
-                : "text-muted-foreground/30"
-            )}
-          />
-        </button>
+        <Tooltip>
+          <TooltipTrigger>
+            <button
+              onClick={onToggleStar}
+              className="shrink-0"
+              disabled={!currentFile}
+            >
+              <Star
+                className={cn(
+                  "size-3",
+                  currentFile?.starred
+                    ? "fill-amber-400 text-amber-400"
+                    : "text-muted-foreground/30"
+                )}
+              />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent side="bottom">
+            {currentFile?.starred
+              ? "Remove from favorites"
+              : "Add to favorites"}
+          </TooltipContent>
+        </Tooltip>
+        <Tooltip>
+          <TooltipTrigger>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-6 shrink-0"
+              disabled={!currentFile}
+              onClick={onAutoNextChange}
+              aria-label="Auto-play next"
+            >
+              <ListEnd
+                className={cn(
+                  "size-3",
+                  autoNext ? "text-foreground" : "text-muted-foreground/30"
+                )}
+              />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="bottom">
+            {autoNext ? "Auto-play next on" : "Auto-play next off"}
+          </TooltipContent>
+        </Tooltip>
         <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
           {isFinite(duration)
             ? `${formatTime(currentTime)} / ${formatTime(duration)}`
